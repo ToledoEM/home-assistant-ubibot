@@ -1,6 +1,10 @@
 # Ubibot Integration for Home Assistant
 
-[![Downloads](https://img.shields.io/github/downloads/ToledoEM/home-assistant-ubibot/total)](https://github.com/ToledoEM/home-assistant-ubibot/releases)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-custom%20integration-41BDF5.svg)](https://www.home-assistant.io/)
+[![Version](https://img.shields.io/github/v/release/ToledoEM/home-assistant-ubibot?label=version)](https://github.com/ToledoEM/home-assistant-ubibot/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/ToledoEM/home-assistant-ubibot/actions/workflows/ci.yml/badge.svg)](https://github.com/ToledoEM/home-assistant-ubibot/actions/workflows/ci.yml)
+[![Release](https://github.com/ToledoEM/home-assistant-ubibot/actions/workflows/release.yml/badge.svg)](https://github.com/ToledoEM/home-assistant-ubibot/actions/workflows/release.yml)
 
 ![ubibot](https://toledoem.github.io/img/logo.png "Ubibot")
 
@@ -9,6 +13,7 @@ A Home Assistant integration for Ubibot IoT environmental sensors, providing rea
 ## Supported Devices
 
 - Ubibot WS1
+- Ubibot WS1 Pro
 - External RS485 probe ([Temperature & Humidity Probe](https://store.ubibot.com/collections/external-sensors/products/temperature-and-humidity-probe))
 
 ## Available Sensors
@@ -23,9 +28,12 @@ Each Ubibot device will create the following sensors in Home Assistant:
 | Humidity (External)    | External probe humidity (if connected)    | %    |
 | Light Level            | Ambient light sensor                      | lux  |
 | WiFi Signal            | WiFi signal strength                      | dBm  |
+| Voltage                | Supply voltage, from USB or battery       | V    |
 | Last Sync              | When the device last sent data to Ubibot  | -    |
 
-The external probe sensors are created once the device reports data from a compatible probe.
+The voltage and external probe sensors are created once the device reports those values.
+
+While Ubibot reports the device as offline, its sensors are unavailable. Last Sync stays available and shows when the device last sent data.
 
 ## Requirements
 
@@ -36,19 +44,18 @@ Before installing, you'll need:
 - Your Ubibot Account Key
 - Your device's Channel ID
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-### HACS Installation (Recommended)
+### Marketplace (recommended)
 
-1. Ensure [HACS](https://hacs.xyz/) is installed
-2. Open HACS and go to "Integrations"
-3. Open the top-right menu and choose "Custom repositories"
-4. Add `https://github.com/ToledoEM/home-assistant-ubibot`
-5. Select "Integration" as the category
-6. Search for "Ubibot" in HACS and click "Download"
-7. Restart Home Assistant
+[![Open this repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ToledoEM&repository=home-assistant-ubibot&category=integration)
 
-This repository is intended for HACS custom repository installation. Inclusion in the default HACS store requires additional review and branding requirements.
+1. Use the button, or go to Settings > Marketplace, select "Add from link" and enter `https://github.com/ToledoEM/home-assistant-ubibot`. Home Assistant asks you to connect a GitHub account the first time you add a custom repository
+2. Open Ubibot in the Marketplace and select "Install"
+3. If Home Assistant asks for a restart, restart it. Updates always need one
+
+The Marketplace is part of Home Assistant 2026.11 and later. On older versions the button opens HACS, if you have it installed.
 
 ### Manual Installation
 
@@ -56,9 +63,13 @@ This repository is intended for HACS custom repository installation. Inclusion i
 2. Copy the `custom_components/ubibot` folder to your Home Assistant's `custom_components` directory
 3. Restart Home Assistant
 
+<!-- ha-marketplace:exclude-end -->
+
 ## Configuration
 
-The Ubibot integration is configured through the Home Assistant UI:
+[![Add the integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ubibot)
+
+Once it is installed, use the button or set it up by hand:
 
 1. Go to Settings > Devices & Services
 2. Click "+ ADD INTEGRATION"
@@ -91,7 +102,7 @@ Common issues and solutions:
 
 - Check your network connection
 - Verify the Update Interval setting
-- Check the Last Sync sensor. An old time means the device is not sending data, and the other sensors show its last known readings
+- Check the Last Sync sensor. The device uploads on its own schedule, which you set in the Ubibot app, so readings can be older than the Update Interval
 
 ### Error Messages
 
@@ -125,8 +136,8 @@ uv run --no-project --python 3.14 --with-requirements requirements_test.txt pyte
 
 ## Releases & Versioning
 
-- Integration releases use semantic versioning (for example `0.6.0`)
-- Git tags / GitHub releases should use the `vX.Y.Z` format (for example `v0.6.0`)
+- Integration releases use semantic versioning (for example `0.7.0`)
+- Git tags / GitHub releases should use the `vX.Y.Z` format (for example `v0.7.0`)
 - Publishing a release attaches `ubibot.zip`, with the `manifest.json` version set from the tag (without the leading `v`)
 - Changes are listed in [CHANGELOG.md](CHANGELOG.md)
 

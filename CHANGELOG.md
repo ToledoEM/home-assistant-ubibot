@@ -2,6 +2,20 @@
 
 All notable changes to this integration are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.0] - 2026-12-27
+
+### Added
+
+- **Voltage** diagnostic sensor, for devices that report it. It shows the supply voltage, from USB or battery.
+
+### Changed
+
+- Sensors become unavailable while Ubibot reports the device as offline. They used to keep the last reading. Automations that use these sensors will see `unavailable` during that time. **Last sync** stays available, so you can see when the device last sent data.
+
+### Fixed
+
+- The WS1 Pro is shown with its model name instead of "Unknown". Other models show the product ID that Ubibot reports.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
