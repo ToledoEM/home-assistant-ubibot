@@ -1,0 +1,43 @@
+name: "Release"
+
+on:
+  release:
+    types: [published]
+  # Manual run: attach the zip to an existing release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach ubibot.zip to (e.g. v0.6.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    name: "Build HACS zip"
+    runs-on: "ubuntu-latest"
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: "actions/checkout@v7"
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: "Set manifest version from tag"
+        run: |
+          jq --arg v "${TAG#v}" '.version = $v' custom_components/ubibot/manifest.json > manifest.tmp
+          mv manifest.tmp custom_components/ubibot/manifest.json
+
+      # Zip the folder contents, not the folder: HACS extracts the archive
+      # into custom_components/ubibot/.
+      - name: "Zip integration"
+        run: |
+          cd custom_components/ubibot
+          zip -r ../../ubibot.zip . -x '*__pycache__*'
+
+      - name: "Attach zip to release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" ubibot.zip --clobber

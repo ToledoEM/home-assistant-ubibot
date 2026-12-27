@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from typing import Any
@@ -15,6 +14,9 @@ _LOGGER = logging.getLogger(__name__)
 _API_BASE_URL = "https://api.ubibot.io"
 _REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=10)
 
+_ERROR_AUTH = "permission_denied_force_log_off"
+_ERROR_CHANNEL = "invalid_channel_id"
+
 
 class UbibotApiError(Exception):
     """Base Ubibot API error."""
@@ -24,12 +26,43 @@ class UbibotAuthenticationError(UbibotApiError):
     """Authentication failed for the Ubibot API."""
 
 
+class UbibotChannelError(UbibotApiError):
+    """The channel does not exist."""
+
+
 class UbibotConnectionError(UbibotApiError):
     """Network or transport error while calling the Ubibot API."""
 
 
 class UbibotResponseError(UbibotApiError):
     """Unexpected or invalid response from the Ubibot API."""
+
+
+def _raise_for_api_error(status: int, payload: Any, channel: str) -> None:
+    """Raise the matching exception if the API reported an error.
+
+    Ubibot explains errors in the JSON body: `result` is "error" and `errorCode`
+    holds the reason. Only a rejected key may count as an authentication error,
+    because that asks the user for a new one.
+    """
+    body = payload if isinstance(payload, dict) else {}
+    code = body.get("errorCode")
+    if status < 400 and not code and body.get("result") != "error":
+        return
+
+    if code == _ERROR_AUTH or (status == 401 and not code):
+        raise UbibotAuthenticationError(
+            f"Ubibot authentication failed for channel {channel}"
+        )
+    if code == _ERROR_CHANNEL:
+        raise UbibotChannelError(f"Ubibot channel {channel} is not valid")
+    if code or status < 400:
+        raise UbibotResponseError(
+            f"Ubibot API returned an error for channel {channel}: {code or 'unknown'}"
+        )
+    raise UbibotConnectionError(
+        f"Ubibot API HTTP error for channel {channel}: {status}"
+    )
 
 
 def _normalize_last_values(raw_last_values: Any) -> dict[str, Any]:
@@ -97,40 +130,18 @@ class UbibotApiClient:
                 params={"account_key": self._account_key},
                 timeout=_REQUEST_TIMEOUT,
             ) as response:
-                if response.status in (401, 403):
-                    raise UbibotAuthenticationError(
-                        f"Ubibot authentication failed for channel {self._channel}"
-                    )
+                try:
+                    payload = await response.json(content_type=None)
+                except ValueError:
+                    # Gateways answer errors with HTML; the status says enough.
+                    if response.status < 400:
+                        raise
+                    payload = None
 
-                response.raise_for_status()
-                payload = await response.json(content_type=None)
-                if isinstance(payload, dict) and payload.get("error"):
-                    error_message = str(payload["error"])
-                    if any(
-                        token in error_message.lower()
-                        for token in ("auth", "account", "key", "unauthorized")
-                    ):
-                        raise UbibotAuthenticationError(
-                            f"Ubibot authentication failed for channel {self._channel}"
-                        )
-                    raise UbibotResponseError(
-                        f"Ubibot API returned an error for channel {self._channel}: "
-                        f"{error_message}"
-                    )
+                _raise_for_api_error(response.status, payload, self._channel)
                 return normalize_channel_payload(payload)
 
-        except UbibotAuthenticationError:
-            raise
-        except aiohttp.ClientResponseError as err:
-            _LOGGER.debug(
-                "Ubibot API HTTP error for channel %s: status=%s",
-                self._channel,
-                err.status,
-            )
-            raise UbibotConnectionError(
-                f"Ubibot API HTTP error for channel {self._channel}: {err.status}"
-            ) from err
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug(
                 "Ubibot API connection error for channel %s: %s",
                 self._channel,

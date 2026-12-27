@@ -1,0 +1,4 @@
+pytest-homeassistant-custom-component==0.13.375
+# The test package patches habluetooth internals but does not pin it. Keep this
+# equal to the version in the bluetooth manifest of the Home Assistant release.
+habluetooth==7.1.2

@@ -1,70 +1,86 @@
-"""Unit tests for Ubibot payload normalization helpers."""
+"""Tests for the Ubibot API client."""
 
 from __future__ import annotations
 
-import importlib.util
-import pathlib
-import unittest
+import aiohttp
+import pytest
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-MODULE_PATH = (
-    pathlib.Path(__file__).resolve().parents[1] / "custom_components/ubibot/api.py"
+from custom_components.ubibot.api import (
+    UbibotApiClient,
+    UbibotAuthenticationError,
+    UbibotChannelError,
+    UbibotConnectionError,
+    UbibotResponseError,
+    normalize_channel_payload,
 )
 
-_IMPORT_ERROR = None
-_API_MODULE = None
-
-try:
-    spec = importlib.util.spec_from_file_location("ubibot_api", MODULE_PATH)
-    assert spec and spec.loader
-    _API_MODULE = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(_API_MODULE)
-except Exception as err:  # pragma: no cover - environment dependent
-    _IMPORT_ERROR = err
+from .conftest import API_KEY, CHANNEL, error_response, make_payload, mock_api
 
 
-@unittest.skipIf(
-    _IMPORT_ERROR is not None, f"api.py import unavailable: {_IMPORT_ERROR}"
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ('{"field1": {"value": "24.4"}}', {"field1": {"value": "24.4"}}),
+        ({"field5": {"value": "-70"}}, {"field5": {"value": "-70"}}),
+        (None, {}),
+        (" ", {}),
+    ],
 )
-class TestNormalizeChannelPayload(unittest.TestCase):
-    """Test payload normalization for Ubibot responses."""
+def test_normalizes_last_values(raw, expected) -> None:
+    payload = normalize_channel_payload({"channel": {"last_values": raw}})
+    assert payload["channel"]["last_values"] == expected
 
-    def test_normalizes_last_values_json_string(self) -> None:
-        payload = {
-            "channel": {
-                "full_serial": "ABC123",
-                "last_values": '{"field1": {"value": "24.4"}}',
-            }
-        }
 
-        normalized = _API_MODULE.normalize_channel_payload(payload)
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        {},
+        {"channel": {"last_values": "[]"}},
+        {"channel": {"last_values": 5}},
+    ],
+)
+def test_rejects_unexpected_shapes(payload) -> None:
+    with pytest.raises(UbibotResponseError):
+        normalize_channel_payload(payload)
 
-        self.assertEqual(
-            normalized["channel"]["last_values"]["field1"]["value"],
-            "24.4",
-        )
 
-    def test_accepts_last_values_dict(self) -> None:
-        payload = {
-            "channel": {
-                "full_serial": "ABC123",
-                "last_values": {"field5": {"value": "-70"}},
-            }
-        }
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (
+            error_response(401, "permission_denied_force_log_off"),
+            UbibotAuthenticationError,
+        ),
+        (
+            error_response(200, "permission_denied_force_log_off"),
+            UbibotAuthenticationError,
+        ),
+        ({"status": 401, "text": "<html>"}, UbibotAuthenticationError),
+        (error_response(400, "invalid_channel_id"), UbibotChannelError),
+        # Throttling must never ask the user for a new key.
+        (error_response(403, "request_too_fast"), UbibotResponseError),
+        (error_response(401, "over_limit"), UbibotResponseError),
+        ({"json": {"result": "error"}}, UbibotResponseError),
+        ({"status": 403, "text": "<html>"}, UbibotConnectionError),
+        ({"status": 502, "text": "<html>"}, UbibotConnectionError),
+        ({"text": "<html>"}, UbibotResponseError),
+        ({"json": make_payload(last_values="x") | {"channel": 1}}, UbibotResponseError),
+        (
+            {"json": {"channel": {"last_values": "{bad json"}}},
+            UbibotResponseError,
+        ),
+        ({"exc": TimeoutError()}, UbibotConnectionError),
+        ({"exc": aiohttp.ClientError()}, UbibotConnectionError),
+    ],
+)
+async def test_error_mapping(hass, aioclient_mock, response, expected) -> None:
+    mock_api(aioclient_mock, **response)
+    client = UbibotApiClient(async_get_clientsession(hass), API_KEY, CHANNEL)
 
-        normalized = _API_MODULE.normalize_channel_payload(payload)
+    with pytest.raises(expected) as raised:
+        await client.async_get_channel_data()
 
-        self.assertEqual(
-            normalized["channel"]["last_values"]["field5"]["value"],
-            "-70",
-        )
-
-    def test_rejects_invalid_last_values_json(self) -> None:
-        payload = {
-            "channel": {
-                "full_serial": "ABC123",
-                "last_values": "{bad json",
-            }
-        }
-
-        with self.assertRaises(_API_MODULE.UbibotResponseError):
-            _API_MODULE.normalize_channel_payload(payload)
+    assert type(raised.value) is expected
+    assert API_KEY not in str(raised.value)
