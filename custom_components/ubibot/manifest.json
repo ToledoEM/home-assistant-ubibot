@@ -1,6 +1,7 @@
 {
   "domain": "ubibot",
   "name": "Ubibot",
+  "categories": ["sensors.temperature_humidity"],
   "codeowners": ["@toledoem"],
   "config_flow": true,
   "dependencies": [],
