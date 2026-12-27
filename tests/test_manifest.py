@@ -40,3 +40,5 @@ class TestHacsMetadata(unittest.TestCase):
         data = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))
         self.assertEqual(data["name"], "Ubibot")
         self.assertTrue(data["render_readme"])
+        self.assertTrue(data["zip_release"])
+        self.assertEqual(data["filename"], "ubibot.zip")

@@ -9,15 +9,52 @@
           "channel": "Channel ID",
           "scan_interval": "Update Interval (seconds)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Update Account Key",
+        "description": "Ubibot rejected the Account Key for channel {channel}. Enter a valid one.",
+        "data": {
+          "api_key": "Account Key"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Ubibot",
+        "description": "Change the settings for channel {channel}.",
+        "data": {
+          "api_key": "Account Key",
+          "scan_interval": "Update Interval (seconds)"
+        },
+        "data_description": {
+          "api_key": "Leave empty to keep the current Account Key"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect. Please check your Account Key and Channel ID",
+      "cannot_connect": "Failed to get data from Ubibot. Try again later",
       "invalid_auth": "Invalid Account Key",
+      "invalid_channel": "Invalid Channel ID",
       "unknown": "Unexpected error"
     },
     "abort": {
-      "already_configured": "This Ubibot channel is already configured"
+      "already_configured": "This Ubibot channel is already configured",
+      "reauth_successful": "The Account Key was updated",
+      "reconfigure_successful": "The settings were updated"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature_ext": {
+        "name": "External temperature"
+      },
+      "humidity_ext": {
+        "name": "External humidity"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi signal"
+      },
+      "last_sync": {
+        "name": "Last sync"
+      }
     }
   }
 }
