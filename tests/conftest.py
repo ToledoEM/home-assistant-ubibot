@@ -38,6 +38,7 @@ BASE_VALUES = {
     "field3": {"value": "120.25", "created_at": "2026-12-27T10:00:00Z"},
     "field5": {"value": "-67", "created_at": "2026-12-27T10:00:00Z"},
 }
+VOLTAGE_VALUES = {"field4": {"value": 5, "created_at": "2026-12-27T10:00:00Z"}}
 PROBE_VALUES = {
     "field9": {"value": "4.5", "created_at": "2026-12-27T10:00:00Z"},
     "field10": {"value": "80", "created_at": "2026-12-27T10:00:00Z"},

@@ -12,6 +12,7 @@ from .conftest import (
     CHANNEL,
     PROBE_VALUES,
     SERIAL,
+    VOLTAGE_VALUES,
     error_response,
     make_payload,
     mock_api,
@@ -31,7 +32,8 @@ def _state(hass, key):
 
 
 async def test_sensors(hass, aioclient_mock, entry) -> None:
-    mock_api(aioclient_mock, json=make_payload(BASE_VALUES | PROBE_VALUES))
+    values = BASE_VALUES | VOLTAGE_VALUES | PROBE_VALUES
+    mock_api(aioclient_mock, json=make_payload(values))
     await _setup(hass, entry)
 
     expected = {
@@ -39,6 +41,7 @@ async def test_sensors(hass, aioclient_mock, entry) -> None:
         "humidity": ("48.0", "Humidity"),
         "lux": ("120.25", "Illuminance"),
         "wifi_rssi": ("-67", "Wi-Fi signal"),
+        "voltage": ("5.0", "Voltage"),
         "temperature_ext": ("4.5", "External temperature"),
         "humidity_ext": ("80.0", "External humidity"),
         "last_sync": ("2026-12-27T10:00:00+00:00", "Last sync"),
@@ -74,6 +77,60 @@ async def test_probe_sensors_appear_when_attached(hass, aioclient_mock, entry) -
     assert _state(hass, "temperature_ext").state == "unknown"
 
 
+async def test_no_voltage_sensor_without_voltage(hass, aioclient_mock, entry) -> None:
+    mock_api(aioclient_mock, json=make_payload())
+    await _setup(hass, entry)
+    assert _state(hass, "voltage") is None
+
+
+@pytest.mark.parametrize(
+    ("product_id", "model"),
+    [
+        ("ubibot-ws1", "WS1"),
+        ("ubibot-ws1p", "WS1 Pro"),
+        ("ubibot-new", "ubibot-new"),
+        (None, None),
+    ],
+)
+async def test_device_model(hass, aioclient_mock, entry, product_id, model) -> None:
+    mock_api(aioclient_mock, json=make_payload(product_id=product_id))
+    await _setup(hass, entry)
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert [device.model for device in devices] == [model]
+
+
+@pytest.mark.parametrize("net", ["0", 0])
+async def test_offline_device(hass, aioclient_mock, entry, net) -> None:
+    values = BASE_VALUES | VOLTAGE_VALUES | PROBE_VALUES
+    mock_api(aioclient_mock, json=make_payload(values, net=net))
+    await _setup(hass, entry)
+    for key in (
+        "temperature",
+        "humidity",
+        "lux",
+        "wifi_rssi",
+        "voltage",
+        "temperature_ext",
+        "humidity_ext",
+    ):
+        assert _state(hass, key).state == "unavailable", key
+    assert _state(hass, "last_sync").state == "2026-12-27T10:00:00+00:00"
+
+    mock_api(aioclient_mock, json=make_payload(values, net="1"))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _state(hass, "temperature").state == "21.5"
+
+
+@pytest.mark.parametrize("net", ["1", 1, "2", "-1", None])
+async def test_other_net_values_count_as_online(
+    hass, aioclient_mock, entry, net
+) -> None:
+    mock_api(aioclient_mock, json=make_payload(net=net))
+    await _setup(hass, entry)
+    assert _state(hass, "temperature").state == "21.5"
+
+
 async def test_unavailable_when_api_fails(hass, aioclient_mock, entry) -> None:
     mock_api(aioclient_mock, json=make_payload())
     await _setup(hass, entry)
@@ -81,6 +138,7 @@ async def test_unavailable_when_api_fails(hass, aioclient_mock, entry) -> None:
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert _state(hass, "temperature").state == "unavailable"
+    assert _state(hass, "last_sync").state == "unavailable"
 
 
 @pytest.mark.parametrize("value", [None, "", "abc", True, [], "nan", "inf"])

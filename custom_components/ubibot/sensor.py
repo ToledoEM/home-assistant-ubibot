@@ -20,6 +20,7 @@ from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
+    UnitOfElectricPotential,
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -35,6 +36,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # The coordinator does the polling, so entities never update on their own.
 PARALLEL_UPDATES = 0
+
+# Value of the channel's `net` field when Ubibot considers the device offline.
+_NET_OFFLINE = "0"
 
 
 def _field_value(channel: dict[str, Any], field: str) -> float | None:
@@ -76,6 +80,8 @@ class UbibotSensorEntityDescription(SensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], float | int | datetime | None]
     # Set for optional hardware: the entity is created once this field appears.
     required_field: str | None = None
+    # Keep showing the value while the device is offline.
+    available_offline: bool = False
 
 
 SENSORS: tuple[UbibotSensorEntityDescription, ...] = (
@@ -109,6 +115,17 @@ SENSORS: tuple[UbibotSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda channel: _field_int(channel, "field5"),
     ),
+    # Supply voltage: USB or battery, whichever powers the device.
+    UbibotSensorEntityDescription(
+        key="voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+        value_fn=lambda channel: _field_value(channel, "field4"),
+        required_field="field4",
+    ),
     UbibotSensorEntityDescription(
         key="temperature_ext",
         translation_key="temperature_ext",
@@ -133,6 +150,7 @@ SENSORS: tuple[UbibotSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_last_sync,
+        available_offline=True,
     ),
 )
 
@@ -156,13 +174,27 @@ class UbibotSensor(CoordinatorEntity[UbibotCoordinator], SensorEntity):
         self._attr_unique_id = f"{channel_id}_{description.key}"
 
         channel = coordinator.channel_data
+        product_id = channel.get("product_id")
         if serial := channel.get("full_serial"):
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, serial)},
                 name=serial,
                 manufacturer="Ubibot",
-                model=MODELS.get(channel.get("product_id"), "Unknown"),
+                model=MODELS.get(product_id, product_id),
             )
+
+    @property
+    def available(self) -> bool:
+        """Return if the value is current.
+
+        The cloud keeps serving the last readings of an offline device.
+        """
+        if not super().available:
+            return False
+        return (
+            self.entity_description.available_offline
+            or str(self.coordinator.channel_data.get("net")) != _NET_OFFLINE
+        )
 
     @property
     def native_value(self) -> float | int | datetime | None:
