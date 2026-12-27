@@ -1,5 +1,7 @@
 # Ubibot Integration for Home Assistant
 
+[![Downloads](https://img.shields.io/github/downloads/ToledoEM/home-assistant-ubibot/total)](https://github.com/ToledoEM/home-assistant-ubibot/releases)
+
 ![ubibot](https://toledoem.github.io/img/logo.png "Ubibot")
 
 A Home Assistant integration for Ubibot IoT environmental sensors, providing real-time monitoring of temperature, humidity, light levels, and more.
@@ -21,13 +23,15 @@ Each Ubibot device will create the following sensors in Home Assistant:
 | Humidity (External)    | External probe humidity (if connected)    | %    |
 | Light Level            | Ambient light sensor                      | lux  |
 | WiFi Signal            | WiFi signal strength                      | dBm  |
+| Last Sync              | When the device last sent data to Ubibot  | -    |
 
-External probe sensors are created by the integration, but they may stay unavailable until a compatible probe is connected and the device reports those values.
+The external probe sensors are created once the device reports data from a compatible probe.
 
 ## Requirements
 
 Before installing, you'll need:
 
+- Home Assistant 2024.11.0 or later
 - A Ubibot account
 - Your Ubibot Account Key
 - Your device's Channel ID
@@ -70,6 +74,8 @@ To find your Account Key and Channel ID:
 2. Go to "Account Settings" -> "Security Settings" for your Account Key
 3. Go to "Console Dashboard" and select your device for the Channel ID
 
+To change the Account Key or the update interval later, open the integration and choose "Reconfigure". If Ubibot rejects the Account Key, Home Assistant asks you for a new one.
+
 ## Troubleshooting
 
 Common issues and solutions:
@@ -85,13 +91,14 @@ Common issues and solutions:
 
 - Check your network connection
 - Verify the Update Interval setting
-- Ensure your Ubibot device is actively reporting
+- Check the Last Sync sensor. An old time means the device is not sending data, and the other sensors show its last known readings
 
 ### Error Messages
 
-- "Invalid auth": Check your Account Key
-- "Cannot connect": Verify your internet connection and Channel ID
-- "Unknown": Check Home Assistant logs for detailed error messages
+- "Invalid Account Key": Check your Account Key
+- "Invalid Channel ID": Check your Channel ID
+- "Failed to get data from Ubibot": Check your internet connection and try again later
+- "Unexpected error": Check Home Assistant logs for detailed error messages
 
 ## Contributing
 
@@ -100,17 +107,16 @@ This integration is based on the work of [@ms32035](https://github.com/ms32035/h
 To contribute:
 
 1. Fork the repository
-2. Create a feature branch
-3. Submit a Pull Request
+2. Turn on the git hooks, which check commit messages: `git config core.hooksPath .githooks`
+3. Create a branch named `<type>/<short-slug>`, for example `fix/reauth-message`
+4. Write commit messages as `type(scope): imperative summary`. The full rules are in [`.githooks/commit-lint.sh`](.githooks/commit-lint.sh)
+5. Submit a Pull Request
 
-### HACS Publication
+To run the tests with [uv](https://docs.astral.sh/uv/):
 
-This integration is ready for HACS (Home Assistant Community Store). For detailed instructions on submitting to HACS, see [HACS_SUBMISSION.md](HACS_SUBMISSION.md).
-
-**Quick steps:**
-- Repository meets HACS requirements (hacs.json, manifest.json, workflows)
-- Users can add it as a custom repository immediately
-- To add to HACS defaults, submit a PR to [hacs/default](https://github.com/hacs/default)
+```sh
+uv run --no-project --python 3.14 --with-requirements requirements_test.txt pytest
+```
 
 ## Support
 
@@ -119,9 +125,10 @@ This integration is ready for HACS (Home Assistant Community Store). For detaile
 
 ## Releases & Versioning
 
-- Integration releases use semantic versioning (for example `0.5.1`)
-- Git tags / GitHub releases should use the `vX.Y.Z` format (for example `v0.5.1`)
-- The `manifest.json` version matches the integration release version (without the leading `v`)
+- Integration releases use semantic versioning (for example `0.6.0`)
+- Git tags / GitHub releases should use the `vX.Y.Z` format (for example `v0.6.0`)
+- Publishing a release attaches `ubibot.zip`, with the `manifest.json` version set from the tag (without the leading `v`)
+- Changes are listed in [CHANGELOG.md](CHANGELOG.md)
 
 ## License
 
